@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Весь экран рисует один View, поэтому фон окна не нужен (нет лишнего overdraw). -->
+    <style name="Theme.KeyVPN" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+    <!-- Сканер: превью камеры во весь экран, чёрные системные панели. -->
+    <style name="Theme.KeyVPN.Scan">
+        <item name="android:statusBarColor">#FF000000</item>
+        <item name="android:navigationBarColor">#FF000000</item>
+    </style>
+</resources>

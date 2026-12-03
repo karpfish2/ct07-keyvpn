@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Значок уведомления: щит (белый, система красит сама). Скважина — встречным обходом контура. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2l8,3v6c0,5 -3.4,9.4 -8,11c-4.6,-1.6 -8,-6 -8,-11v-6z M12,8a2.5,2.5 0 0 0 -1.25,4.66v3.34h2.5v-3.34a2.5,2.5 0 0 0 -1.25,-4.66z" />
+</vector>

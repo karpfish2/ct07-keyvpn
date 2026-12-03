@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Щит с ключом на скруглённом квадрате. Только заливки (fillType на API 23 нет). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FF006A6A"
+        android:pathData="M14,2h20a12,12 0 0 1 12,12v20a12,12 0 0 1 -12,12h-20a12,12 0 0 1 -12,-12v-20a12,12 0 0 1 12,-12z" />
+    <path android:fillColor="#FF9CF1F0"
+        android:pathData="M24,8l13,5v9c0,8.5 -5.6,15.6 -13,18c-7.4,-2.4 -13,-9.5 -13,-18v-9z" />
+    <!-- замочная скважина: встречный обход (nonzero winding) делает дырку -->
+    <path android:fillColor="#FF006A6A"
+        android:pathData="M24,17a4,4 0 0 1 2,7.46v5.54h-4v-5.54a4,4 0 0 1 2,-7.46z" />
+</vector>

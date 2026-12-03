@@ -1,0 +1,39 @@
+{
+  "_comment": "Тестовый сервер на Mac для проверки KeyVPN: xray run -c test-server.json, затем adb reverse tcp:10443 tcp:10443 и tcp:10444. Ключи только для теста.",
+  "log": { "loglevel": "warning", "access": "" },
+  "inbounds": [
+    {
+      "tag": "reality",
+      "listen": "127.0.0.1",
+      "port": 10443,
+      "protocol": "vless",
+      "settings": {
+        "clients": [{ "id": "8be9a404-90b5-47da-89f0-215199db946a", "flow": "xtls-rprx-vision" }],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+          "target": "www.microsoft.com:443",
+          "serverNames": ["www.microsoft.com"],
+          "privateKey": "UHBZJeiK-CkuQqAP2MA36nFl-yazcByXnsbCRcn6uVU",
+          "shortIds": ["6ba85179e30d4fc2"]
+        }
+      }
+    },
+    {
+      "tag": "ws",
+      "listen": "127.0.0.1",
+      "port": 10444,
+      "protocol": "vless",
+      "settings": {
+        "clients": [{ "id": "8be9a404-90b5-47da-89f0-215199db946a" }],
+        "decryption": "none"
+      },
+      "streamSettings": { "network": "ws", "wsSettings": { "path": "/ws" } }
+    }
+  ],
+  "outbounds": [{ "tag": "direct", "protocol": "freedom" }],
+  "routing": { "rules": [{ "inboundTag": ["reality", "ws"], "outboundTag": "direct" }] }
+}

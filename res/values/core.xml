@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Пишется core/build.sh -->
+<resources>
+    <string name="core_version" translatable="false">Xray 26.11.9 · go1.27.4</string>
+</resources>
