@@ -26,11 +26,12 @@ import java.util.List;
 public final class VpnActivity extends Activity {
     private static final int REQ_VPN = 1, REQ_SCAN = 2;
 
-    private static final int SHEET_MENU = 1, SHEET_SERVERS = 2, SHEET_CTX = 3, SHEET_CONFIRM = 4, SHEET_INFO = 5;
+    private static final int SHEET_MENU = 1, SHEET_SERVERS = 2, SHEET_CTX = 3, SHEET_CONFIRM = 4, SHEET_INFO = 5,
+            SHEET_IMPORT = 6;
 
     private static final int M_SERVERS = 1, M_SCAN = 2, M_UPDATE = 3, M_TEST = 4, M_LOG = 5, M_COLOR = 6,
             M_THEME = 7, M_FONT = 8, M_ABOUT = 9, M_EXIT = 10;
-    private static final int C_CONNECT = 101, C_INFO = 102, C_DELETE = 103;
+    private static final int C_CONNECT = 101, C_INFO = 102, C_DELETE = 103, C_IMPORT_ADD = 104, C_IMPORT_CANCEL = 105;
 
     private Store st;
     private MainView view;
@@ -43,6 +44,10 @@ public final class VpnActivity extends Activity {
     /** Сервер, для которого открыто контекстное меню. */
     private int ctxIndex = -1;
     private boolean busy; // идёт загрузка подписки
+
+    // Импорт извне ждёт явного подтверждения. pending — серверы, pendingFetch — URL подписки.
+    private List<Links.Server> pending;
+    private String pendingFetch, pendingSub, pendingSource;
 
     private final ContentObserver mouseObserver = new ContentObserver(new Handler()) {
         @Override
@@ -110,37 +115,49 @@ public final class VpnActivity extends Activity {
     }
 
     /**
-     * Импорт извне: ссылка vless://… (VIEW), текст (SEND), а для проверки через adb —
-     * --es text '<ссылка или URL подписки>' и --es file /sdcard/qr.png (распознать картинку).
+     * Внешний импорт: только ACTION_VIEW со ссылкой поддерживаемой схемы. Extras text/file и SEND
+     * не принимаются, а данные из них сразу вычищаются из Intent. Всё остальное — отказ.
+     * Сам импорт выполняется только после подтверждения пользователем (SHEET_IMPORT).
      */
     private void handleIntent(Intent i) {
         if (i == null) return;
-        final String file = i.getStringExtra("file");
-        String text = i.getStringExtra("text");
-        if (text == null) text = i.getStringExtra(Intent.EXTRA_TEXT);
-        Uri data = i.getData();
-        if (text == null && data != null && Intent.ACTION_VIEW.equals(i.getAction())) text = data.toString();
+        final String action = i.getAction();
+        final Uri data = i.getData();
+        final boolean extras = i.hasExtra("file") || i.hasExtra("text") || i.hasExtra(Intent.EXTRA_TEXT);
         i.removeExtra("file");
         i.removeExtra("text");
         i.removeExtra(Intent.EXTRA_TEXT);
         i.setData(null);
-        if (text != null) {
-            importText(text);
-        } else if (file != null) {
-            wh.post(new Runnable() {
-                @Override
-                public void run() {
-                    final String t = Qr.decodeFile(file);
-                    h.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (t == null) view.showSnack("QR не найден на картинке");
-                            else importText(t);
-                        }
-                    });
-                }
-            });
+
+        if (Intent.ACTION_MAIN.equals(action)) return;
+        if (!Intent.ACTION_VIEW.equals(action)) {
+            if (extras || Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+                view.showSnack("Импорт из других приложений отключён");
+            }
+            return;
         }
+        String scheme = data == null ? null : data.getScheme();
+        if (!supportedScheme(scheme)) {
+            view.showSnack("Ссылка не поддерживается");
+            return;
+        }
+        if (view.sheet != null && view.sheet.kind == SHEET_IMPORT) {
+            view.showSnack("Сначала подтвердите или отмените импорт");
+            return;
+        }
+        String caller = null;
+        try {
+            caller = getCallingPackage(); // может быть null для неявного VIEW из браузера/SMS
+        } catch (Exception ignored) {
+        }
+        importText(data.toString(), caller == null ? "внешняя ссылка" : caller);
+    }
+
+    /** Белый список схем для ACTION_VIEW. hy2 снаружи не принимается: только hysteria2. */
+    private static boolean supportedScheme(String s) {
+        return s != null && (s.equalsIgnoreCase("vless") || s.equalsIgnoreCase("vmess")
+                || s.equalsIgnoreCase("trojan") || s.equalsIgnoreCase("ss")
+                || s.equalsIgnoreCase("hysteria2"));
     }
 
     @Override
@@ -274,7 +291,7 @@ public final class VpnActivity extends Activity {
             else view.showSnack("VPN не разрешён");
         } else if (req == REQ_SCAN && res == RESULT_OK && data != null) {
             String t = data.getStringExtra("text");
-            if (t != null) importText(t);
+            if (t != null) importText(t, "QR-код");
         }
     }
 
@@ -300,40 +317,114 @@ public final class VpnActivity extends Activity {
 
     // ---------------- импорт ----------------
 
-    private void importText(String text) {
+    /** Разобрать текст и показать подтверждение. Ничего не добавляет и не переключает до OK. */
+    private void importText(String text, String source) {
         text = text.trim();
+        if (text.isEmpty()) return;
+        if (busy) {
+            view.showSnack("Дождитесь загрузки подписки");
+            return;
+        }
+        pending = null;
+        pendingFetch = null;
+        pendingSub = null;
+        pendingSource = source;
         if (Links.isSubscription(text)) {
-            fetchSubs(java.util.Collections.singletonList(text));
+            pendingFetch = text;
+            showImportSheet();
             return;
         }
         List<Links.Server> l = Links.parseList(text);
         if (l.isEmpty()) {
+            pendingSource = null;
             view.showSnack(text.toLowerCase().startsWith("ss://") || text.contains("://")
                     ? "Ссылка не разобрана" : "Это не ссылка сервера");
             return;
         }
-        String before = currentLink();
-        int added = st.add(l, null);
-        view.showSnack(added == 0 ? "Уже есть в списке" : added == 1 ? "Добавлен: " + l.get(0).name
-                : "Добавлено серверов: " + added);
-        reconnectIfChanged(before);
+        pending = l;
+        showImportSheet();
+    }
+
+    /** Экран подтверждения: протокол, адрес и security; «Добавить» — только по явному OK. */
+    private void showImportSheet() {
+        BaseView.Sheet s = new BaseView.Sheet();
+        s.kind = SHEET_IMPORT;
+        List<String> main = new ArrayList<>(), value = new ArrayList<>();
+        if (pendingFetch != null) {
+            s.title = "Загрузить подписку?";
+            String host = Uri.parse(pendingFetch).getHost();
+            main.add("Протокол"); value.add("Подписка");
+            main.add("Адрес"); value.add(host == null || host.isEmpty() ? pendingFetch : host);
+            main.add("Security"); value.add(pendingFetch.toLowerCase().startsWith("https://") ? "https" : "http — небезопасно");
+        } else if (pending != null && pending.size() == 1) {
+            String[] d = pending.get(0).details();
+            s.title = "Добавить сервер?";
+            main.add("Протокол"); value.add(d[0]);
+            main.add("Адрес"); value.add(d[1].isEmpty() ? "—" : d[1]);
+            main.add("Security"); value.add(d[2]);
+        } else if (pending != null) {
+            s.title = "Добавить серверы: " + pending.size();
+            for (Links.Server x : pending) {
+                String[] d = x.details();
+                main.add(d[0] + " · " + d[1]);
+                value.add(d[2]);
+            }
+        } else {
+            return;
+        }
+        if (pendingSource != null && !pendingSource.isEmpty()) {
+            main.add("Источник"); value.add(pendingSource);
+        }
+        main.add(pendingFetch != null ? "Загрузить" : "Добавить"); value.add(null);
+        main.add("Отмена"); value.add(null);
+        s.main = main.toArray(new String[0]);
+        s.value = value.toArray(new String[0]);
+        s.ids = new int[s.main.length];
+        s.ids[s.main.length - 2] = C_IMPORT_ADD;
+        s.ids[s.main.length - 1] = C_IMPORT_CANCEL;
+        s.sel = s.main.length - 1; // по умолчанию «Отмена»
+        view.sheet = s;
+    }
+
+    private void cancelImport() {
+        pending = null;
+        pendingFetch = null;
+        pendingSub = null;
+        pendingSource = null;
+        view.sheet = null;
         refresh();
     }
 
-    private String currentLink() {
-        Links.Server s = st.currentServer();
-        return s == null ? null : s.link;
+    private void importOk() {
+        if (pendingFetch != null) {
+            if (busy) {
+                view.showSnack("Дождитесь загрузки подписки");
+                return;
+            }
+            String url = pendingFetch;
+            pendingFetch = null;
+            view.sheet = null;
+            fetchSubs(java.util.Collections.singletonList(url), true);
+            return;
+        }
+        if (pending == null || pending.isEmpty()) {
+            cancelImport();
+            return;
+        }
+        List<Links.Server> list = pending;
+        String sub = pendingSub;
+        pending = null;
+        pendingSub = null;
+        pendingSource = null;
+        view.sheet = null;
+        int added = st.add(list, sub);
+        if (sub != null) view.showSnack("Серверов в подписке: " + list.size());
+        else view.showSnack(added == 0 ? "Уже есть в списке" : added == 1 ? "Добавлен: " + list.get(0).name
+                : "Добавлено серверов: " + added);
+        refresh(); // current не менялся и туннель не переподключается
     }
 
-    /** Выбранный сервер сменился (импорт, обновление подписки) — туннель должен идти через него. */
-    private void reconnectIfChanged(String before) {
-        String now = currentLink();
-        if (view.state == XrayService.OFF || (now == null ? before == null : now.equals(before))) return;
-        if (now == null) send(XrayService.ACTION_STOP);
-        else startVpn();
-    }
-
-    private void fetchSubs(final List<String> urls) {
+    private void fetchSubs(final List<String> urls, final boolean confirm) {
         if (busy) return;
         busy = true;
         view.showSnack(urls.size() == 1 ? "Загрузка подписки…" : "Обновление подписок…");
@@ -356,16 +447,24 @@ public final class VpnActivity extends Activity {
                     @Override
                     public void run() {
                         busy = false;
-                        String before = currentLink();
+                        if (ok.isEmpty()) {
+                            view.showSnack("Подписка: " + fe);
+                            return;
+                        }
+                        if (confirm) { // показать полученные серверы до добавления
+                            pending = got.get(0);
+                            pendingSub = ok.get(0);
+                            pendingFetch = null;
+                            showImportSheet();
+                            return;
+                        }
                         int total = 0;
                         for (int k = 0; k < ok.size(); k++) {
                             st.add(got.get(k), ok.get(k));
                             total += got.get(k).size();
                         }
-                        if (ok.isEmpty()) view.showSnack("Подписка: " + fe);
-                        else view.showSnack("Серверов в подписке: " + total);
-                        reconnectIfChanged(before);
-                        refresh();
+                        view.showSnack("Серверов в подписке: " + total);
+                        refresh(); // без автоматического переподключения
                     }
                 });
             }
@@ -514,6 +613,10 @@ public final class VpnActivity extends Activity {
 
     private void back() {
         BaseView.Sheet s = view.sheet;
+        if (s.kind == SHEET_IMPORT) {
+            cancelImport();
+            return;
+        }
         if (s.kind == SHEET_CTX || s.kind == SHEET_CONFIRM || (s.kind == SHEET_INFO && ctxIndex >= 0)) {
             openServers(ctxIndex);
             return;
@@ -708,11 +811,17 @@ public final class VpnActivity extends Activity {
             }
             return;
         }
+        if (s.kind == SHEET_IMPORT) {
+            int id = s.ids != null && s.sel >= 0 && s.sel < s.ids.length ? s.ids[s.sel] : 0;
+            if (id == C_IMPORT_ADD) importOk();
+            else if (id == C_IMPORT_CANCEL) cancelImport();
+            return;
+        }
         int id = s.ids[s.sel];
         switch (id) {
             case M_SERVERS: openServers(-1); break;
             case M_SCAN: view.sheet = null; scan(); break;
-            case M_UPDATE: view.sheet = null; fetchSubs(new ArrayList<>(st.subs)); break;
+            case M_UPDATE: view.sheet = null; fetchSubs(new ArrayList<>(st.subs), false); break;
             case M_TEST: view.sheet = null; send(XrayService.ACTION_TEST); break;
             case M_LOG: openLog(); break;
             case M_ABOUT: openAbout(); break;

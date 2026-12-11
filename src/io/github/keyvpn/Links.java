@@ -72,6 +72,24 @@ final class Links {
                 return "";
             }
         }
+
+        /** Протокол, адрес и security для экрана подтверждения импорта. */
+        String[] details() {
+            if (isJson()) return new String[]{"JSON", "", "—"};
+            try {
+                JSONObject o = outbound(link);
+                String proto = o.getString("protocol").toUpperCase(Locale.US);
+                if (proto.equals("HYSTERIA")) proto = "Hysteria2";
+                if (proto.equals("SHADOWSOCKS")) proto = "SS";
+                JSONObject set = o.optJSONObject("settings");
+                String addr = set == null ? "" : set.optString("address") + ":" + set.optInt("port");
+                JSONObject ss = o.optJSONObject("streamSettings");
+                String sec = ss == null ? "none" : ss.optString("security", "none");
+                return new String[]{proto, addr, sec};
+            } catch (Exception e) {
+                return new String[]{"?", "", "?"};
+            }
+        }
     }
 
     static boolean isLink(String s) {

@@ -26,7 +26,8 @@
 `vless://` (REALITY, TLS, Vision, tcp/raw, ws, grpc, xhttp, httpupgrade, kcp), `vmess://`, `trojan://`, `ss://`
 (SIP002 и старый формат; без плагинов), `hysteria2://`/`hy2://` (без obfs), **URL подписки** `https://…`
 (base64 или ссылки по строкам; повторное «Обновить подписки» заменяет её серверы), список ссылок, JSON-конфиг Xray.
-Те же ссылки принимает «Поделиться → KeyVPN» и открытие `vless://…` из SMS.
+Те же ссылки принимаются через ACTION_VIEW (`vless://…` из SMS или браузера); текст и файлы из других приложений
+намеренно не принимаются. Перед добавлением показывается подтверждение с протоколом, адресом и security.
 
 ## Сборка и установка
 ```
@@ -48,7 +49,7 @@
 tools/test-server.json             # VLESS+REALITY :10443 и VLESS+ws :10444 на 127.0.0.1 (тестовые ключи)
 xray run -c tools/test-server.json # xray для Mac: go -C core build -ldflags -checklinkname=0 -o /tmp/xray github.com/xtls/xray-core/main
 adb reverse tcp:10443 tcp:10443
-go -C tools/mkqr run . 'vless://…' /tmp/qr.png ; adb push /tmp/qr.png /data/local/tmp/ ; adb shell chmod 644 /data/local/tmp/qr.png
-adb shell am start -n io.github.keyvpn/.VpnActivity --es file /data/local/tmp/qr.png   # распознать картинку
-adb shell am start -n io.github.keyvpn/.VpnActivity --es text 'vless://…'              # или сразу текст
+go -C tools/mkqr run . 'vless://…' /tmp/qr.png   # показать QR на экране и отсканировать камерой
+# или передать ссылку через ACTION_VIEW; приложение покажет подтверждение импорта
+adb shell am start -a android.intent.action.VIEW -d 'vless://…' -n io.github.keyvpn/.VpnActivity
 ```

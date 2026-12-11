@@ -86,7 +86,8 @@ final class Store {
 
     /**
      * Добавить серверы (дубликаты по ссылке пропускаются). sub — подписка, из которой они пришли:
-     * её старые серверы заменяются новыми. Возвращает число новых; выбранным становится первый добавленный.
+     * её старые серверы заменяются новыми. Возвращает число новых. Текущий сервер при импорте
+     * не меняется: новый список не должен незаметно переключать туннель.
      */
     int add(List<Links.Server> list, String sub) {
         Links.Server cur = currentServer();
@@ -105,7 +106,7 @@ final class Store {
             added++;
         }
         int keep = cur != null ? indexOf(cur.link) : -1;
-        current = keep >= 0 && sub != null ? keep : first >= 0 ? first : Math.max(0, keep);
+        current = keep >= 0 ? keep : first >= 0 ? first : 0;
         current = servers.isEmpty() ? 0 : clamp(current, servers.size());
         saveServers();
         return added;

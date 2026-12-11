@@ -1,5 +1,6 @@
-// mkqr: QR-код в PNG для проверки KeyVPN без камеры.
-// go -C tools/mkqr run . 'vless://…' /путь/qr.png  →  adb push … /sdcard/  →  am start … --es file /sdcard/qr.png
+// mkqr: QR-код в PNG для проверки KeyVPN.
+// go -C tools/mkqr run . 'vless://…' /путь/qr.png  →  показать на экране и отсканировать камерой телефона.
+// Ссылку без QR можно открыть через ACTION_VIEW: am start -a android.intent.action.VIEW -d 'vless://…' -n io.github.keyvpn/.VpnActivity
 package main
 
 import (
